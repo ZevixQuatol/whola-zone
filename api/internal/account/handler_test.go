@@ -69,7 +69,7 @@ func TestHandlerMeRequiresSession(t *testing.T) {
 
 func TestHandlerProtectedWriteRequiresCSRF(t *testing.T) {
 	router, repo, sessionToken, _ := authenticatedRouter(t, RoleMember)
-	body := strings.NewReader(`{"displayName":"林屿","bio":"Go 开发者","location":"上海"}`)
+	body := strings.NewReader(`{"handle":"dev_user","displayName":"林屿","bio":"Go 开发者","location":"上海"}`)
 	request := httptest.NewRequest(http.MethodPatch, "/api/v1/account/profile", body)
 	request.Header.Set("Content-Type", "application/json")
 	request.AddCookie(&http.Cookie{Name: "hy_session", Value: sessionToken})
@@ -87,7 +87,7 @@ func TestHandlerProtectedWriteRequiresCSRF(t *testing.T) {
 
 func TestHandlerProtectedWriteRejectsForeignOrigin(t *testing.T) {
 	router, _, sessionToken, csrfToken := authenticatedRouter(t, RoleMember)
-	body := strings.NewReader(`{"displayName":"林屿","bio":"Go 开发者","location":"上海"}`)
+	body := strings.NewReader(`{"handle":"dev_user","displayName":"林屿","bio":"Go 开发者","location":"上海"}`)
 	request := httptest.NewRequest(http.MethodPatch, "/api/v1/account/profile", body)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "https://other.example")
@@ -104,7 +104,7 @@ func TestHandlerProtectedWriteRejectsForeignOrigin(t *testing.T) {
 
 func TestHandlerProtectedWriteAcceptsSameOriginAndCSRF(t *testing.T) {
 	router, repo, sessionToken, csrfToken := authenticatedRouter(t, RoleMember)
-	body := strings.NewReader(`{"displayName":"林屿","bio":"Go 开发者","location":"上海"}`)
+	body := strings.NewReader(`{"handle":"dev_user","displayName":"林屿","bio":"Go 开发者","location":"上海"}`)
 	request := httptest.NewRequest(http.MethodPatch, "/api/v1/account/profile", body)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://localhost:3000")

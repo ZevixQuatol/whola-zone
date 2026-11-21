@@ -33,7 +33,7 @@ func (h *Handler) RegisterRoutes(api *gin.RouterGroup) {
 	api.GET("/users/:handle", h.publicProfile)
 
 	auth := account.Group("")
-	auth.Use(h.authenticate, h.csrf)
+	auth.Use(h.Auth(), h.CSRF())
 	auth.GET("/me", h.me)
 	auth.PATCH("/profile", h.updateProfile)
 	auth.POST("/password/change", h.changePassword)
@@ -43,16 +43,27 @@ func (h *Handler) RegisterRoutes(api *gin.RouterGroup) {
 	auth.PATCH("/notifications/:id/read", h.readNotification)
 
 	admin := api.Group("/admin")
-	admin.Use(h.authenticate, h.csrf, h.admin)
+	admin.Use(h.Auth(), h.CSRF(), h.Admin())
 	admin.GET("/invites", h.invites)
 	admin.POST("/invites", h.createInvite)
 	admin.POST("/invites/:id/disable", h.disableInvite)
+}
+
+// Auth, CSRF and Admin expose Account-owned access control to other modules.
+func (h *Handler) Auth() gin.HandlerFunc  { return h.authenticate }
+func (h *Handler) CSRF() gin.HandlerFunc  { return h.csrf }
+func (h *Handler) Admin() gin.HandlerFunc { return h.admin }
+
+func Current(c *gin.Context) Principal {
+	value, _ := c.Get(principalKey)
+	return value.(Principal)
 }
 
 func (h *Handler) register(c *gin.Context) {
 	var input struct {
 		InviteCode  string `json:"inviteCode"`
 		Email       string `json:"email"`
+		Phone       string `json:"phone"`
 		Handle      string `json:"handle"`
 		Password    string `json:"password"`
 		DisplayName string `json:"displayName"`
@@ -61,7 +72,7 @@ func (h *Handler) register(c *gin.Context) {
 		return
 	}
 	result, err := h.service.Register(c.Request.Context(), RegisterInput{
-		InviteCode: input.InviteCode, Email: input.Email, Handle: input.Handle,
+		InviteCode: input.InviteCode, Email: input.Email, Phone: input.Phone, Handle: input.Handle,
 		Password: input.Password, DisplayName: input.DisplayName,
 	}, c.Request.UserAgent())
 	if err != nil {
@@ -69,7 +80,7 @@ func (h *Handler) register(c *gin.Context) {
 		return
 	}
 	h.setAuth(c, result)
-	c.JSON(http.StatusCreated, gin.H{"user": result.User.Public()})
+	c.JSON(http.StatusCreated, gin.H{"user": result.User.Account()})
 }
 
 func (h *Handler) login(c *gin.Context) {
@@ -83,12 +94,12 @@ func (h *Handler) login(c *gin.Context) {
 		return
 	}
 	h.setAuth(c, result)
-	c.JSON(http.StatusOK, gin.H{"user": result.User.Public()})
+	c.JSON(http.StatusOK, gin.H{"user": result.User.Account()})
 }
 
 func (h *Handler) me(c *gin.Context) {
 	principal := mustPrincipal(c)
-	c.JSON(http.StatusOK, gin.H{"user": principal.User.Public(), "role": principal.User.Role})
+	c.JSON(http.StatusOK, gin.H{"user": principal.User.Account(), "role": principal.User.Role})
 }
 
 func (h *Handler) updateProfile(c *gin.Context) {
@@ -101,7 +112,7 @@ func (h *Handler) updateProfile(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"user": user.Public()})
+	c.JSON(http.StatusOK, gin.H{"user": user.Account()})
 }
 
 func (h *Handler) publicProfile(c *gin.Context) {
@@ -303,7 +314,7 @@ func (h *Handler) fail(c *gin.Context, err error) {
 	case errors.Is(err, ErrInviteInvalid):
 		appweb.Abort(c, http.StatusUnprocessableEntity, "INVITE_INVALID", "邀请码无效或已过期")
 	case errors.Is(err, ErrConflict):
-		appweb.Abort(c, http.StatusConflict, "ACCOUNT_CONFLICT", "邮箱或用户名已被使用")
+		appweb.Abort(c, http.StatusConflict, "ACCOUNT_CONFLICT", "邮箱、手机号码或用户名已被使用")
 	case errors.Is(err, ErrNotFound):
 		appweb.Abort(c, http.StatusNotFound, "NOT_FOUND", "资源不存在")
 	case errors.Is(err, ErrTokenInvalid):
@@ -324,8 +335,7 @@ func bind(c *gin.Context, target any) bool {
 }
 
 func mustPrincipal(c *gin.Context) Principal {
-	value, _ := c.Get(principalKey)
-	return value.(Principal)
+	return Current(c)
 }
 
 type inviteResponse struct {

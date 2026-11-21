@@ -6,6 +6,7 @@
 !.env.example
 !.env.local.example
 api/config.yml
+api/testdata/e2e.yml
 
 # Go
 api/bin/
@@ -15,6 +16,8 @@ api/coverage.out
 # Next.js
 app/node_modules/
 app/.next/
+app/.next-e2e/
+app/.next-build-check/
 app/out/
 app/coverage/
 app/playwright-report/

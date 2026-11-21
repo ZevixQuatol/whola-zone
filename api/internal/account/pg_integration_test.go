@@ -78,6 +78,27 @@ func TestPostgresRegisterAndLogin(t *testing.T) {
 	}, "integration-test"); err != account.ErrInviteInvalid {
 		t.Fatalf("second registration error = %v, want ErrInviteInvalid", err)
 	}
+	if _, err := service.Register(ctx, account.RegisterInput{
+		Email: "open@example.com", Handle: "open_user",
+		Password: "long-enough-password", DisplayName: "公开注册用户",
+	}, "integration-test"); err != nil {
+		t.Fatalf("register without invite: %v", err)
+	}
+	phoneUser, err := service.Register(ctx, account.RegisterInput{
+		Phone:    "+86 138-0013-8000",
+		Password: "long-enough-password", DisplayName: "手机用户",
+	}, "integration-test")
+	if err != nil {
+		t.Fatalf("register by phone: %v", err)
+	}
+	if phoneUser.User.Phone != "+8613800138000" {
+		t.Fatalf("normalized phone = %q", phoneUser.User.Phone)
+	}
+	if _, err := service.Login(ctx, account.LoginInput{
+		Login: "+86 138-0013-8000", Password: "long-enough-password",
+	}, "integration-test"); err != nil {
+		t.Fatalf("login by phone: %v", err)
+	}
 }
 
 func assertSchemaComments(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
@@ -85,6 +106,9 @@ func assertSchemaComments(t *testing.T, ctx context.Context, pool *pgxpool.Pool)
 	tables := []string{
 		"schema_migrations", "users", "invites", "sessions",
 		"password_resets", "system_notifications", "account_events",
+		"points", "point_aliases", "point_authorities", "point_merge_suggestions", "user_points",
+		"domains", "domain_members", "domain_points",
+		"contents", "content_points",
 	}
 	rows, err := pool.Query(ctx, `
         SELECT c.relname, ''::text AS field, COALESCE(obj_description(c.oid, 'pg_class'), '')

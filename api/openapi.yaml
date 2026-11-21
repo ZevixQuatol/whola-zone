@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: HuanYu Account API
+  title: HuanYu API
   version: 0.1.0
 servers:
   - url: /api/v1
@@ -10,14 +10,14 @@ paths:
       operationId: register
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RegisterInput' } } } }
       responses:
-        '201': { description: Registered, content: { application/json: { schema: { $ref: '#/components/schemas/UserResult' } } } }
+        '201': { description: Registered, content: { application/json: { schema: { $ref: '#/components/schemas/AccountUserResult' } } } }
         '422': { $ref: '#/components/responses/Error' }
   /account/login:
     post:
       operationId: login
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LoginInput' } } } }
       responses:
-        '200': { description: Logged in, content: { application/json: { schema: { $ref: '#/components/schemas/UserResult' } } } }
+        '200': { description: Logged in, content: { application/json: { schema: { $ref: '#/components/schemas/AccountUserResult' } } } }
         '401': { $ref: '#/components/responses/Error' }
   /account/me:
     get:
@@ -32,7 +32,7 @@ paths:
       security: [{ session: [], csrf: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProfileInput' } } } }
       responses:
-        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/UserResult' } } } }
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/AccountUserResult' } } } }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
@@ -97,7 +97,7 @@ paths:
       operationId: publicUser
       parameters: [{ name: handle, in: path, required: true, schema: { type: string } }]
       responses:
-        '200': { description: Public account, content: { application/json: { schema: { $ref: '#/components/schemas/UserResult' } } } }
+        '200': { description: Public account, content: { application/json: { schema: { $ref: '#/components/schemas/PublicUserResult' } } } }
         '404': { $ref: '#/components/responses/Error' }
   /admin/invites:
     get:
@@ -131,6 +131,313 @@ paths:
       security: [{ session: [], csrf: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses: { '204': { description: Invite disabled }, '401': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+  /points:
+    get:
+      operationId: searchPoints
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: origin, in: query, schema: { $ref: '#/components/schemas/PointOrigin' } }
+        - { name: authority, in: query, schema: { $ref: '#/components/schemas/PointAuthority' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Point directory, content: { application/json: { schema: { $ref: '#/components/schemas/PointList' } } } }
+    post:
+      operationId: createPoint
+      security: [{ session: [], csrf: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreatePointInput' } } } }
+      responses:
+        '201': { description: Point created, content: { application/json: { schema: { $ref: '#/components/schemas/PointResult' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  '/points/{slug}':
+    get:
+      operationId: pointDetail
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Point detail, content: { application/json: { schema: { $ref: '#/components/schemas/PointDetail' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /points/merge-suggestions:
+    post:
+      operationId: suggestPointMerge
+      security: [{ session: [], csrf: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceId, targetId, reason]
+              properties:
+                sourceId: { type: string, format: uuid }
+                targetId: { type: string, format: uuid }
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        '204': { description: Suggestion submitted }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  '/users/{handle}/points':
+    get:
+      operationId: publicUserPoints
+      parameters: [{ name: handle, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Public point card, content: { application/json: { schema: { $ref: '#/components/schemas/BoundPointList' } } } }
+  /account/points:
+    get:
+      operationId: myPoints
+      security: [{ session: [] }]
+      responses:
+        '200': { description: Current point card, content: { application/json: { schema: { $ref: '#/components/schemas/BoundPointList' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  '/account/points/{id}':
+    put:
+      operationId: bindPoint
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties: { kind: { $ref: '#/components/schemas/CardKind' } }
+      responses:
+        '204': { description: Point bound with zero initial weight }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: unbindPoint
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Point unbound }
+        '404': { $ref: '#/components/responses/Error' }
+  /admin/points:
+    get:
+      operationId: adminPoints
+      security: [{ session: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { $ref: '#/components/schemas/PointState' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Managed points, content: { application/json: { schema: { $ref: '#/components/schemas/PointList' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: adminCreatePoint
+      security: [{ session: [], csrf: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPointInput' } } } }
+      responses:
+        '201': { description: Imported point created, content: { application/json: { schema: { $ref: '#/components/schemas/PointResult' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /admin/points/import:
+    post:
+      operationId: importPoints
+      security: [{ session: [], csrf: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/AdminPointInput' } }
+      responses:
+        '201': { description: Points imported, content: { application/json: { schema: { $ref: '#/components/schemas/PointList' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  '/admin/points/{id}':
+    patch:
+      operationId: updatePoint
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreatePointInput' } } } }
+      responses:
+        '200': { description: Point updated, content: { application/json: { schema: { $ref: '#/components/schemas/PointResult' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  '/admin/points/{id}/aliases':
+    post:
+      operationId: addPointAlias
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alias]
+              properties: { alias: { type: string, minLength: 1, maxLength: 80 } }
+      responses:
+        '201': { description: Alias added }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  '/admin/points/{id}/aliases/{aliasId}':
+    delete:
+      operationId: deletePointAlias
+      security: [{ session: [], csrf: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: aliasId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Alias deleted }
+        '404': { $ref: '#/components/responses/Error' }
+  '/admin/points/{id}/authority':
+    put:
+      operationId: setPointAuthority
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AuthorityInput' } } } }
+      responses:
+        '204': { description: Authority projection and history updated }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /admin/point-merges:
+    get:
+      operationId: listPointMergeSuggestions
+      security: [{ session: [] }]
+      responses:
+        '200': { description: Merge suggestions, content: { application/json: { schema: { $ref: '#/components/schemas/MergeSuggestionList' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+  '/admin/point-merges/{id}/approve':
+    post:
+      operationId: approvePointMerge
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Points normalized and bindings migrated }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  '/admin/point-merges/{id}/reject':
+    post:
+      operationId: rejectPointMerge
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Merge suggestion rejected }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /domains:
+    get:
+      operationId: listDomains
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Domain directory, content: { application/json: { schema: { $ref: '#/components/schemas/DomainList' } } } }
+    post:
+      operationId: createDomain
+      security: [{ session: [], csrf: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateDomainInput' } } } }
+      responses:
+        '201': { description: Domain created and creator joined, content: { application/json: { schema: { $ref: '#/components/schemas/DomainResult' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  '/domains/{slug}':
+    get:
+      operationId: domainDetail
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Domain detail, content: { application/json: { schema: { $ref: '#/components/schemas/Domain' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  '/domains/{id}/members/me':
+    put:
+      operationId: joinDomain
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Current user joined the domain }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: leaveDomain
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Current user left the domain }
+        '401': { $ref: '#/components/responses/Error' }
+  /account/domains:
+    get:
+      operationId: myDomains
+      security: [{ session: [] }]
+      responses:
+        '200': { description: Current user domains, content: { application/json: { schema: { $ref: '#/components/schemas/DomainList' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  '/points/{id}/related':
+    get:
+      operationId: relatedPoints
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Points ranked by distinct shared domains, content: { application/json: { schema: { $ref: '#/components/schemas/PointCorrelationList' } } } }
+  /contents:
+    get:
+      operationId: listContents
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: domainId, in: query, schema: { type: string, format: uuid } }
+        - { name: pointId, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Global root content feed, content: { application/json: { schema: { $ref: '#/components/schemas/ContentList' } } } }
+    post:
+      operationId: createContent
+      security: [{ session: [], csrf: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateContentInput' } } } }
+      responses:
+        '201': { description: Immutable Markdown content created and approved, content: { application/json: { schema: { $ref: '#/components/schemas/ContentResult' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  '/contents/{slug}':
+    get:
+      operationId: contentDetail
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Approved immutable content, content: { application/json: { schema: { $ref: '#/components/schemas/Content' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteContent
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      responses:
+        '204': { description: Author content, replies and associations permanently deleted }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  '/contents/{slug}/replies':
+    get:
+      operationId: contentReplies
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Direct replies ordered by creation time, content: { application/json: { schema: { $ref: '#/components/schemas/ContentList' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: replyContent
+      security: [{ session: [], csrf: [] }]
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReplyContentInput' } } } }
+      responses:
+        '201': { description: Markdown reply created, content: { application/json: { schema: { $ref: '#/components/schemas/ReplyResult' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: hy_session }
@@ -142,10 +449,15 @@ components:
   schemas:
     RegisterInput:
       type: object
-      required: [inviteCode, email, handle, password, displayName]
+      required: [password, displayName]
+      anyOf:
+        - required: [email]
+        - required: [phone]
+        - required: [handle]
       properties:
-        inviteCode: { type: string }
+        inviteCode: { type: string, description: Optional invitation code }
         email: { type: string, format: email }
+        phone: { type: string, pattern: '^\+?[1-9][0-9]{6,14}$' }
         handle: { type: string, pattern: '^[a-zA-Z0-9_]{3,32}$' }
         password: { type: string, minLength: 12, maxLength: 128 }
         displayName: { type: string, minLength: 1, maxLength: 64 }
@@ -156,7 +468,17 @@ components:
     ProfileInput:
       type: object
       required: [displayName, bio, location]
+      anyOf:
+        - properties: { email: { type: string, minLength: 3 } }
+          required: [email]
+        - properties: { phone: { type: string, minLength: 7 } }
+          required: [phone]
+        - properties: { handle: { type: string, minLength: 3 } }
+          required: [handle]
       properties:
+        email: { type: string }
+        phone: { type: string }
+        handle: { type: string }
         displayName: { type: string, minLength: 1, maxLength: 64 }
         bio: { type: string, maxLength: 500 }
         location: { type: string, maxLength: 80 }
@@ -175,13 +497,25 @@ components:
         bio: { type: string }
         location: { type: string }
         createdAt: { type: string, format: date-time }
-    UserResult:
+    AccountUser:
+      allOf:
+        - { $ref: '#/components/schemas/PublicUser' }
+        - type: object
+          required: [email, phone]
+          properties:
+            email: { type: string }
+            phone: { type: string }
+    AccountUserResult:
+      type: object
+      required: [user]
+      properties: { user: { $ref: '#/components/schemas/AccountUser' } }
+    PublicUserResult:
       type: object
       required: [user]
       properties: { user: { $ref: '#/components/schemas/PublicUser' } }
     MeResult:
       allOf:
-        - { $ref: '#/components/schemas/UserResult' }
+        - { $ref: '#/components/schemas/AccountUserResult' }
         - type: object
           required: [role]
           properties:
@@ -223,6 +557,239 @@ components:
       properties:
         invite: { $ref: '#/components/schemas/Invite' }
         code: { type: string }
+    PointOrigin:
+      type: string
+      enum: [USER_DEFINED, CONTENT_DERIVED, SYSTEM_PRESET, SYSTEM_IMPORTED]
+    PointAuthority:
+      type: string
+      enum: [COMMUNITY, PLATFORM, PUBLIC_STANDARD, EXTERNAL_AUTHORITY]
+    PointState:
+      type: string
+      enum: [ACTIVE, MERGED, DISABLED]
+    CardKind:
+      type: string
+      enum: [INTEREST, SKILL, PROFESSION, FIELD, OTHER]
+    Point:
+      type: object
+      required: [id, slug, name, description, origin, authority, state, boundCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        origin: { $ref: '#/components/schemas/PointOrigin' }
+        authority: { $ref: '#/components/schemas/PointAuthority' }
+        state: { $ref: '#/components/schemas/PointState' }
+        boundCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    PointResult:
+      type: object
+      required: [point]
+      properties: { point: { $ref: '#/components/schemas/Point' } }
+    PointList:
+      type: object
+      required: [items]
+      properties: { items: { type: array, items: { $ref: '#/components/schemas/Point' } } }
+    CreatePointInput:
+      type: object
+      required: [name, description]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        description: { type: string, maxLength: 1000 }
+        aliases: { type: array, maxItems: 10, items: { type: string, minLength: 1, maxLength: 80 } }
+    AuthorityInput:
+      type: object
+      required: [authority]
+      properties:
+        authority: { $ref: '#/components/schemas/PointAuthority' }
+        org: { type: string, maxLength: 160 }
+        sourceName: { type: string, maxLength: 200 }
+        sourceUrl: { type: string, format: uri }
+        externalId: { type: string, maxLength: 200 }
+        validFrom: { type: string, format: date }
+        validTo: { type: string, format: date }
+        reason: { type: string, maxLength: 500 }
+    AdminPointInput:
+      allOf:
+        - { $ref: '#/components/schemas/CreatePointInput' }
+        - type: object
+          required: [authority]
+          properties: { authority: { $ref: '#/components/schemas/AuthorityInput' } }
+    PointAlias:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string, enum: [ALIAS, FORMER_NAME] }
+    PointAuthorityRecord:
+      type: object
+      required: [id, authority, org, sourceName, sourceUrl, externalId, status, reason, confirmedAt]
+      properties:
+        id: { type: string, format: uuid }
+        authority: { $ref: '#/components/schemas/PointAuthority' }
+        org: { type: string }
+        sourceName: { type: string }
+        sourceUrl: { type: string }
+        externalId: { type: string }
+        validFrom: { type: [string, 'null'], format: date }
+        validTo: { type: [string, 'null'], format: date }
+        status: { type: string, enum: [CURRENT, REVOKED] }
+        reason: { type: string }
+        confirmedAt: { type: string, format: date-time }
+    PointDetail:
+      type: object
+      required: [point, aliases, authorities]
+      properties:
+        point: { $ref: '#/components/schemas/Point' }
+        aliases: { type: array, items: { $ref: '#/components/schemas/PointAlias' } }
+        authorities: { type: array, items: { $ref: '#/components/schemas/PointAuthorityRecord' } }
+    PointWeight:
+      type: object
+      required: [participation, recognition, composite, state]
+      properties:
+        participation: { type: number }
+        recognition: { type: number }
+        composite: { type: number }
+        state: { type: string, enum: [UNINITIALIZED, READY, PENDING] }
+    BoundPoint:
+      type: object
+      required: [point, kind, weight, boundAt]
+      properties:
+        point: { $ref: '#/components/schemas/Point' }
+        kind: { $ref: '#/components/schemas/CardKind' }
+        weight: { $ref: '#/components/schemas/PointWeight' }
+        boundAt: { type: string, format: date-time }
+    BoundPointList:
+      type: object
+      required: [items]
+      properties: { items: { type: array, items: { $ref: '#/components/schemas/BoundPoint' } } }
+    MergeSuggestion:
+      type: object
+      required: [id, source, target, reason, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        source: { $ref: '#/components/schemas/Point' }
+        target: { $ref: '#/components/schemas/Point' }
+        reason: { type: string }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+        createdAt: { type: string, format: date-time }
+    MergeSuggestionList:
+      type: object
+      required: [items]
+      properties: { items: { type: array, items: { $ref: '#/components/schemas/MergeSuggestion' } } }
+    DomainPoint:
+      type: object
+      required: [id, slug, name, origin, authority]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        origin: { $ref: '#/components/schemas/PointOrigin' }
+        authority: { $ref: '#/components/schemas/PointAuthority' }
+    Domain:
+      type: object
+      required: [id, slug, name, description, memberCount, seedPoints, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        createdBy: { type: [string, 'null'], format: uuid }
+        memberCount: { type: integer, minimum: 0 }
+        seedPoints: { type: array, items: { $ref: '#/components/schemas/DomainPoint' } }
+        createdAt: { type: string, format: date-time }
+    DomainResult:
+      type: object
+      required: [domain]
+      properties: { domain: { $ref: '#/components/schemas/Domain' } }
+    DomainList:
+      type: object
+      required: [items]
+      properties: { items: { type: array, items: { $ref: '#/components/schemas/Domain' } } }
+    CreateDomainInput:
+      type: object
+      required: [name, description, seedPointIds]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        description: { type: string, minLength: 1, maxLength: 1000 }
+        seedPointIds:
+          type: array
+          minItems: 2
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, format: uuid }
+    PointCorrelation:
+      type: object
+      required: [point, sharedDomains]
+      properties:
+        point: { $ref: '#/components/schemas/DomainPoint' }
+        sharedDomains: { type: integer, minimum: 1 }
+    PointCorrelationList:
+      type: object
+      required: [items]
+      properties: { items: { type: array, items: { $ref: '#/components/schemas/PointCorrelation' } } }
+    ContentAuthor:
+      type: object
+      required: [id, handle, name]
+      properties:
+        id: { type: string, format: uuid }
+        handle: { type: string }
+        name: { type: string }
+    ContentDomain:
+      type: object
+      required: [id, slug, name]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+    Content:
+      type: object
+      required: [id, slug, title, bodyMd, summary, author, reviewStatus, replyCount, points, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        title: { type: string, maxLength: 200 }
+        bodyMd: { type: string, maxLength: 50000 }
+        summary: { type: string }
+        author: { $ref: '#/components/schemas/ContentAuthor' }
+        domain: { oneOf: [{ $ref: '#/components/schemas/ContentDomain' }, { type: 'null' }] }
+        parentId: { type: [string, 'null'], format: uuid }
+        reviewStatus: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        replyCount: { type: integer, minimum: 0 }
+        points: { type: array, items: { $ref: '#/components/schemas/DomainPoint' } }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ContentResult:
+      type: object
+      required: [content]
+      properties: { content: { $ref: '#/components/schemas/Content' } }
+    ReplyResult:
+      type: object
+      required: [reply]
+      properties: { reply: { $ref: '#/components/schemas/Content' } }
+    ContentList:
+      type: object
+      required: [items]
+      properties: { items: { type: array, items: { $ref: '#/components/schemas/Content' } } }
+    CreateContentInput:
+      type: object
+      required: [title, bodyMd, pointIds]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        bodyMd: { type: string, minLength: 1, maxLength: 50000 }
+        domainId: { type: [string, 'null'], format: uuid }
+        pointIds:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, format: uuid }
+    ReplyContentInput:
+      type: object
+      required: [bodyMd]
+      properties: { bodyMd: { type: string, minLength: 1, maxLength: 50000 } }
     Error:
       type: object
       required: [code, message, retryable]

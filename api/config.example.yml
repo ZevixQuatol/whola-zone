@@ -5,9 +5,9 @@ server:
 
 # PostgreSQL 和 Redis
 database:
-  url: "postgres://postgres:change-me@localhost:5432/huanyu?sslmode=disable"
+  url: "postgres://postgres@localhost:5432/huanyu?sslmode=disable"
 redis:
-  url: "redis://:change-me@localhost:6379/0"
+  url: ""
 
 # 登录会话
 cookie:
@@ -16,6 +16,11 @@ cookie:
 account:
   session_ttl: "720h"
   reset_ttl: "30m"
+
+# 寰点创建与管理员批量导入上限
+point:
+  daily_create_limit: 5
+  import_max: 100
 
 # 留空 host 会禁用邮件发送
 smtp:

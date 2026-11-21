@@ -20,7 +20,7 @@ func TestOpenAPIParses(t *testing.T) {
 		t.Fatalf("openapi = %v, want 3.1.0", document["openapi"])
 	}
 	paths, ok := document["paths"].(map[string]any)
-	if !ok || len(paths) != 14 {
-		t.Fatalf("paths = %d, want 14 Account paths", len(paths))
+	if !ok || len(paths) != 37 {
+		t.Fatalf("paths = %d, want 37 Account, Point, Domain and Content paths", len(paths))
 	}
 }

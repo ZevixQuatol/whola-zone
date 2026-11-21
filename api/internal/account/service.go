@@ -13,6 +13,7 @@ import (
 )
 
 var handlePattern = regexp.MustCompile(`^[a-z0-9_]{3,32}$`)
+var phonePattern = regexp.MustCompile(`^\+?[1-9][0-9]{6,14}$`)
 
 type Service struct {
 	repo       Repo
@@ -25,6 +26,7 @@ type Service struct {
 type RegisterInput struct {
 	InviteCode  string
 	Email       string
+	Phone       string
 	Handle      string
 	Password    string
 	DisplayName string
@@ -56,7 +58,7 @@ func NewService(repo Repo, sessionTTL time.Duration, now func() time.Time) *Serv
 }
 
 func (s *Service) Register(ctx context.Context, input RegisterInput, userAgent string) (AuthResult, error) {
-	email, handle, displayName, err := NormalizeRegistration(input)
+	email, phone, handle, displayName, err := NormalizeRegistration(input)
 	if err != nil {
 		return AuthResult{}, err
 	}
@@ -73,6 +75,7 @@ func (s *Service) Register(ctx context.Context, input RegisterInput, userAgent s
 	user := User{
 		ID:           uuid.New(),
 		Email:        email,
+		Phone:        phone,
 		Handle:       handle,
 		PasswordHash: passwordHash,
 		Role:         RoleMember,
@@ -83,9 +86,13 @@ func (s *Service) Register(ctx context.Context, input RegisterInput, userAgent s
 	}
 	session.UserID = user.ID
 
-	inviteHash, err := ParseToken(strings.TrimSpace(input.InviteCode))
-	if err != nil {
-		return AuthResult{}, ErrInviteInvalid
+	var inviteHash []byte
+	if inviteCode := strings.TrimSpace(input.InviteCode); inviteCode != "" {
+		token, err := ParseToken(inviteCode)
+		if err != nil {
+			return AuthResult{}, ErrInviteInvalid
+		}
+		inviteHash = token
 	}
 	if err := s.repo.Register(ctx, Registration{User: user, InviteHash: inviteHash, Session: session}); err != nil {
 		return AuthResult{}, err
@@ -95,6 +102,9 @@ func (s *Service) Register(ctx context.Context, input RegisterInput, userAgent s
 
 func (s *Service) Login(ctx context.Context, input LoginInput, userAgent string) (AuthResult, error) {
 	login := strings.ToLower(strings.TrimSpace(input.Login))
+	if phone, err := normalizePhone(login); err == nil && phone != "" {
+		login = phone
+	}
 	user, err := s.repo.UserByLogin(ctx, login)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -143,22 +153,47 @@ func (s *Service) newSession(userID uuid.UUID, userAgent string) (string, string
 }
 
 // NormalizeRegistration validates the shared account identity rules used by registration and admin bootstrap.
-func NormalizeRegistration(input RegisterInput) (string, string, string, error) {
-	email := strings.ToLower(strings.TrimSpace(input.Email))
-	parsedEmail, err := mail.ParseAddress(email)
-	if err != nil || parsedEmail.Address != email || len(email) > 254 {
-		return "", "", "", invalid("邮箱格式无效")
-	}
-	handle := strings.ToLower(strings.TrimSpace(input.Handle))
-	if !handlePattern.MatchString(handle) {
-		return "", "", "", invalid("用户名只能包含字母、数字和下划线，长度为 3 至 32")
+func NormalizeRegistration(input RegisterInput) (string, string, string, string, error) {
+	email, phone, handle, err := normalizeIdentifiers(input.Email, input.Phone, input.Handle)
+	if err != nil {
+		return "", "", "", "", err
 	}
 	if len(input.Password) < 12 || len(input.Password) > 128 {
-		return "", "", "", invalid("密码长度必须为 12 至 128 个字符")
+		return "", "", "", "", invalid("密码长度必须为 12 至 128 个字符")
 	}
 	displayName := strings.TrimSpace(input.DisplayName)
 	if displayName == "" || len([]rune(displayName)) > 64 {
-		return "", "", "", invalid("显示名称不能为空且最多 64 个字符")
+		return "", "", "", "", invalid("昵称不能为空且最多 64 个字符")
 	}
-	return email, handle, displayName, nil
+	return email, phone, handle, displayName, nil
+}
+
+func normalizeIdentifiers(rawEmail, rawPhone, rawHandle string) (string, string, string, error) {
+	email := strings.ToLower(strings.TrimSpace(rawEmail))
+	if email != "" {
+		parsed, err := mail.ParseAddress(email)
+		if err != nil || parsed.Address != email || len(email) > 254 {
+			return "", "", "", invalid("邮箱格式无效")
+		}
+	}
+	phone, err := normalizePhone(rawPhone)
+	if err != nil {
+		return "", "", "", err
+	}
+	handle := strings.ToLower(strings.TrimSpace(rawHandle))
+	if handle != "" && !handlePattern.MatchString(handle) {
+		return "", "", "", invalid("用户名只能包含字母、数字和下划线，长度为 3 至 32")
+	}
+	if email == "" && phone == "" && handle == "" {
+		return "", "", "", invalid("邮箱、手机号码或用户名至少填写一项")
+	}
+	return email, phone, handle, nil
+}
+
+func normalizePhone(raw string) (string, error) {
+	phone := strings.NewReplacer(" ", "", "-", "", "(", "", ")", "").Replace(strings.TrimSpace(raw))
+	if phone != "" && !phonePattern.MatchString(phone) {
+		return "", invalid("手机号码格式无效")
+	}
+	return phone, nil
 }

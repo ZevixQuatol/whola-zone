@@ -1,22 +1,31 @@
 # 寰域 HuanYu
 
-以寰点连接内容、域与人的沟通平台。
+寰域是一个以寰点连接个人名片和社区讨论的平台，当前优先支持桌面浏览器。
 
-当前开发阶段：Account 模块邀请内测，包括邀请注册、安全登录会话、公开资料、密码管理、系统通知和平台邀请管理。
+## 核心概念
 
-## 工程目录
+- **寰点**是名片、内容与域共用的标签，例如 Go、软件开发、摄影。
+- **域**是用户创建的讨论空间，创建时选择 2–10 个种子寰点。
+- **寰**是全站内容流。帖子可直接发布到寰，也可发布到已加入的域。域内帖子同样出现在寰中，并标明来源域。
 
-- `api/`：Go + Gin API。
-- `app/`：React + Next.js + TypeScript 桌面端。
-- `docs/`：产品规格、实施计划和开发说明。
+## 当前功能
 
-详细启动与验证步骤见 [docs/development.md](docs/development.md)。
+| 模块 | 已实现 | 页面入口 |
+| --- | --- | --- |
+| Account | 邮箱、手机号或用户名注册和登录，可选邀请码，公开资料、密码管理、系统通知、管理员邀请管理 | `/login`、`/settings/profile` |
+| Point | 寰点搜索和详情、创建和绑定、系统预设、管理员导入、别名、认证依据和同义合并 | `/points`、`/settings/card`、`/admin/points` |
+| Domain | 公开域目录、创建、加入和退出。寰点相关性按共同出现的不同域数量计算 | `/domains` |
+| Content | 内容流、关键词筛选、Markdown 发布和一层回复。发布时手选 1–10 个寰点 | `/`、`/contents/new`、`/posts/[slug]` |
 
-后端首次配置后可直接启动：
+帖子默认审核通过，长期保留且发布后不可编辑。作者可以删除并重发，删除时清理回复和内容寰点关联，保留域和寰点本体。发布页的域与寰点选择在主导航下方，右侧是 Markdown 编辑与预览区。
 
-```powershell
-Copy-Item api/config.example.yml api/config.yml
-# 编辑 api/config.yml
-Set-Location api
-go run ./cmd/api
-```
+## 后续范围
+
+- 用户绑定寰点时权重从 0 开始，域目前记录种子寰点。参与和认可计分、等级配色、动态域权重和全站权重仍待实现。
+- 自动提取寰点、向量检索、关注流、评分、收藏和域治理仍待实现。
+
+## 开发入口
+
+后端在 `api/`，使用 Go、Gin 和 PostgreSQL。桌面端在 `app/`，使用 React、Next.js 和 TypeScript。
+
+[本地启动与验证](docs/development.md) · [API 契约](api/openapi.yaml) · [产品方向](IDEA.md)

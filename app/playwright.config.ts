@@ -27,6 +27,7 @@ export default defineConfig({
     command: `pnpm dev --hostname 127.0.0.1 --port ${appPort}`,
     env: {
       API_URL: process.env.E2E_API_URL ?? "http://127.0.0.1:18080",
+      NEXT_DIST_DIR: ".next-e2e",
     },
     url: baseURL,
     reuseExistingServer: !process.env.CI,

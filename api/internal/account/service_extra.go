@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -16,6 +17,9 @@ type Principal struct {
 }
 
 type ProfileInput struct {
+	Email       string
+	Phone       string
+	Handle      string
 	DisplayName string
 	Bio         string
 	Location    string
@@ -74,13 +78,23 @@ func (s *Service) PublicProfile(ctx context.Context, handle string) (PublicUser,
 }
 
 func (s *Service) UpdateProfile(ctx context.Context, userID uuid.UUID, input ProfileInput) (User, error) {
+	email, phone, handle, err := normalizeIdentifiers(input.Email, input.Phone, input.Handle)
+	if err != nil {
+		return User{}, err
+	}
 	displayName := strings.TrimSpace(input.DisplayName)
 	bio := strings.TrimSpace(input.Bio)
 	location := strings.TrimSpace(input.Location)
 	if displayName == "" || len([]rune(displayName)) > 64 || len([]rune(bio)) > 500 || len([]rune(location)) > 80 {
 		return User{}, invalid("公开资料字段超出允许范围")
 	}
-	return s.repo.UpdateProfile(ctx, userID, displayName, bio, location, s.now().UTC())
+	input.Email = email
+	input.Phone = phone
+	input.Handle = handle
+	input.DisplayName = displayName
+	input.Bio = bio
+	input.Location = location
+	return s.repo.UpdateProfile(ctx, userID, input, s.now().UTC())
 }
 
 func (s *Service) ChangePassword(ctx context.Context, user User, current, next string) error {
@@ -99,7 +113,12 @@ func (s *Service) ChangePassword(ctx context.Context, user User, current, next s
 }
 
 func (s *Service) ForgotPassword(ctx context.Context, email string) error {
-	user, err := s.repo.UserByLogin(ctx, strings.ToLower(strings.TrimSpace(email)))
+	email = strings.ToLower(strings.TrimSpace(email))
+	parsed, parseErr := mail.ParseAddress(email)
+	if parseErr != nil || parsed.Address != email {
+		return nil
+	}
+	user, err := s.repo.UserByLogin(ctx, email)
 	if errors.Is(err, ErrNotFound) || (err == nil && user.Status != StatusActive) {
 		return nil
 	}

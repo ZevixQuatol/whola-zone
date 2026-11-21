@@ -1,14 +1,14 @@
-import type { Invite, Me, Notification, PublicUser } from "@/types/account";
+import type { AccountUser, Invite, Me, Notification, PublicUser } from "@/types/account";
 import { request } from "./client";
 
 export const accountApi = {
-  register: (input: { inviteCode: string; email: string; handle: string; password: string; displayName: string }) =>
-    request<{ user: PublicUser }>("/account/register", { method: "POST", body: JSON.stringify(input) }),
+  register: (input: { inviteCode?: string; email?: string; phone?: string; handle?: string; password: string; displayName: string }) =>
+    request<{ user: AccountUser }>("/account/register", { method: "POST", body: JSON.stringify(input) }),
   login: (input: { login: string; password: string }) =>
-    request<{ user: PublicUser }>("/account/login", { method: "POST", body: JSON.stringify(input) }),
+    request<{ user: AccountUser }>("/account/login", { method: "POST", body: JSON.stringify(input) }),
   me: () => request<Me>("/account/me"),
-  updateProfile: (input: { displayName: string; bio: string; location: string }) =>
-    request<{ user: PublicUser }>("/account/profile", { method: "PATCH", body: JSON.stringify(input) }),
+  updateProfile: (input: { email: string; phone: string; handle: string; displayName: string; bio: string; location: string }) =>
+    request<{ user: AccountUser }>("/account/profile", { method: "PATCH", body: JSON.stringify(input) }),
   changePassword: (input: { currentPassword: string; newPassword: string }) =>
     request<void>("/account/password/change", { method: "POST", body: JSON.stringify(input) }),
   forgotPassword: (email: string) =>

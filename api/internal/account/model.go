@@ -24,6 +24,7 @@ const (
 type User struct {
 	ID           uuid.UUID
 	Email        string
+	Phone        string
 	Handle       string
 	PasswordHash string
 	Role         Role
@@ -86,8 +87,30 @@ type PublicUser struct {
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
+type AccountUser struct {
+	Email       string    `json:"email"`
+	Phone       string    `json:"phone"`
+	Handle      string    `json:"handle"`
+	DisplayName string    `json:"displayName"`
+	Bio         string    `json:"bio"`
+	Location    string    `json:"location"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
 func (u User) Public() PublicUser {
 	return PublicUser{
+		Handle:      u.Handle,
+		DisplayName: u.DisplayName,
+		Bio:         u.Bio,
+		Location:    u.Location,
+		CreatedAt:   u.CreatedAt,
+	}
+}
+
+func (u User) Account() AccountUser {
+	return AccountUser{
+		Email:       u.Email,
+		Phone:       u.Phone,
 		Handle:      u.Handle,
 		DisplayName: u.DisplayName,
 		Bio:         u.Bio,

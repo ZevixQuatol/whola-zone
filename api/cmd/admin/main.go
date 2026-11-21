@@ -22,7 +22,7 @@ func main() {
 		log.Fatalf("load config: %v", err)
 	}
 	password := cfg.Admin.Password
-	email, handle, displayName, err := account.NormalizeRegistration(account.RegisterInput{
+	email, phone, handle, displayName, err := account.NormalizeRegistration(account.RegisterInput{
 		Email:       cfg.Admin.Email,
 		Handle:      cfg.Admin.Handle,
 		Password:    password,
@@ -47,7 +47,7 @@ func main() {
 	}
 	now := time.Now().UTC()
 	user := account.User{
-		ID: uuid.New(), Email: email, Handle: handle, PasswordHash: hash,
+		ID: uuid.New(), Email: email, Phone: phone, Handle: handle, PasswordHash: hash,
 		Role: account.RoleAdmin, Status: account.StatusActive, DisplayName: displayName,
 		CreatedAt: now, UpdatedAt: now,
 	}

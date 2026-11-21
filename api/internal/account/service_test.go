@@ -59,14 +59,20 @@ func (f *fakeRepo) SessionByHash(context.Context, []byte, time.Time) (Session, U
 
 func (f *fakeRepo) RevokeSession(context.Context, uuid.UUID, time.Time) error     { return nil }
 func (f *fakeRepo) RevokeAllSessions(context.Context, uuid.UUID, time.Time) error { return nil }
-func (f *fakeRepo) UpdateProfile(_ context.Context, _ uuid.UUID, displayName, bio, location string, _ time.Time) (User, error) {
-	f.profile = &ProfileInput{DisplayName: displayName, Bio: bio, Location: location}
-	user := User{DisplayName: displayName, Bio: bio, Location: location}
+func (f *fakeRepo) UpdateProfile(_ context.Context, _ uuid.UUID, input ProfileInput, _ time.Time) (User, error) {
+	f.profile = &input
+	user := User{
+		Email: input.Email, Phone: input.Phone, Handle: input.Handle,
+		DisplayName: input.DisplayName, Bio: input.Bio, Location: input.Location,
+	}
 	if f.authUser != nil {
 		user = *f.authUser
-		user.DisplayName = displayName
-		user.Bio = bio
-		user.Location = location
+		user.Email = input.Email
+		user.Phone = input.Phone
+		user.Handle = input.Handle
+		user.DisplayName = input.DisplayName
+		user.Bio = input.Bio
+		user.Location = input.Location
 	}
 	return user, nil
 }
@@ -122,6 +128,41 @@ func TestRegisterCreatesMemberAndSession(t *testing.T) {
 	}
 }
 
+func TestRegisterAllowsEmptyInvite(t *testing.T) {
+	repo := &fakeRepo{}
+	service := NewService(repo, time.Hour, time.Now)
+
+	_, err := service.Register(context.Background(), RegisterInput{
+		Email:    "open@example.com",
+		Password: "long-enough-password", DisplayName: "公开注册用户",
+	}, "")
+	if err != nil {
+		t.Fatalf("register without invite: %v", err)
+	}
+	if repo.registration == nil || len(repo.registration.InviteHash) != 0 {
+		t.Fatal("registration should not consume an invite")
+	}
+}
+
+func TestRegisterAcceptsEachLoginIdentifier(t *testing.T) {
+	tests := []RegisterInput{
+		{Email: "mail@example.com"},
+		{Phone: "+86 138-0013-8000"},
+		{Handle: "only_handle"},
+	}
+	for i, input := range tests {
+		input.Password = "long-enough-password"
+		input.DisplayName = "新用户"
+		repo := &fakeRepo{}
+		if _, err := NewService(repo, time.Hour, time.Now).Register(context.Background(), input, ""); err != nil {
+			t.Fatalf("case %d: register: %v", i, err)
+		}
+		if repo.registration == nil {
+			t.Fatalf("case %d: registration was not persisted", i)
+		}
+	}
+}
+
 func TestRegisterRejectsInvalidInputBeforeRepository(t *testing.T) {
 	service := NewService(&fakeRepo{}, time.Hour, time.Now)
 	validInvite, _ := NewToken()
@@ -131,6 +172,7 @@ func TestRegisterRejectsInvalidInputBeforeRepository(t *testing.T) {
 		{InviteCode: validInvite.Raw, Email: "a@example.com", Handle: "valid_name", Password: "short", DisplayName: "name"},
 		{InviteCode: validInvite.Raw, Email: "a@example.com", Handle: "valid_name", Password: "long-enough-password", DisplayName: ""},
 		{InviteCode: "bad", Email: "a@example.com", Handle: "valid_name", Password: "long-enough-password", DisplayName: "name"},
+		{Password: "long-enough-password", DisplayName: "name"},
 	}
 	for i, input := range tests {
 		if _, err := service.Register(context.Background(), input, ""); err == nil {

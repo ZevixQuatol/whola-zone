@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { accountApi } from "@/lib/api/account";
 import { ApiError } from "@/lib/api/client";
 import type { Me } from "@/types/account";
+import { CommunityShell } from "@/components/site/community-shell";
 import { AccountNav } from "./account-nav";
 
 export function AccountShell({ children }: { children: React.ReactNode }) {
@@ -26,18 +26,12 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   return (
-    <div className="shell">
-      <aside className="sidebar">
-        <Link className="brand" href="/">✦ 寰域</Link>
-        {me ? <AccountNav role={me.role} /> : null}
-      </aside>
-      <main className="content">
-        <div className="content-inner">
-          {error ? <div className="panel"><p className="form-error" role="alert">{error}</p></div> : null}
-          {!error && !me ? <p className="page-lead">正在验证登录状态…</p> : null}
-          {me ? children : null}
-        </div>
-      </main>
-    </div>
+    <CommunityShell authLookup={false} user={me?.user} wide>
+      <div className="account-content">
+        {error ? <div className="panel"><p className="form-error" role="alert">{error}</p></div> : null}
+        {!error && !me ? <div className="account-loading"><span /><p>正在验证登录状态…</p></div> : null}
+        {me ? <><AccountNav role={me.role} />{children}</> : null}
+      </div>
+    </CommunityShell>
   );
 }

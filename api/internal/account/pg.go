@@ -27,29 +27,33 @@ func (p *PG) Register(ctx context.Context, registration Registration) error {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var inviteID uuid.UUID
-	err = tx.QueryRow(ctx, `
-        UPDATE invites
-        SET uses = uses + 1
-        WHERE code_hash = $1
-          AND disabled_at IS NULL
-          AND expires_at > $2
-          AND uses < max_uses
-        RETURNING id`, registration.InviteHash, registration.User.CreatedAt).Scan(&inviteID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrInviteInvalid
-	}
-	if err != nil {
-		return fmt.Errorf("consume invite: %w", err)
+	var inviteID *uuid.UUID
+	if len(registration.InviteHash) > 0 {
+		id := uuid.Nil
+		err = tx.QueryRow(ctx, `
+	        UPDATE invites
+	        SET uses = uses + 1
+	        WHERE code_hash = $1
+	          AND disabled_at IS NULL
+	          AND expires_at > $2
+	          AND uses < max_uses
+	        RETURNING id`, registration.InviteHash, registration.User.CreatedAt).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrInviteInvalid
+		}
+		if err != nil {
+			return fmt.Errorf("consume invite: %w", err)
+		}
+		inviteID = &id
 	}
 
 	u := registration.User
 	_, err = tx.Exec(ctx, `
         INSERT INTO users (
-            id, email, handle, password_hash, role, status,
+            id, email, phone, handle, password_hash, role, status,
             display_name, bio, location, created_at, updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		u.ID, u.Email, u.Handle, u.PasswordHash, u.Role, u.Status,
+        ) VALUES ($1,NULLIF($2,''),NULLIF($3,''),NULLIF($4,''),$5,$6,$7,$8,$9,$10,$11,$12)`,
+		u.ID, u.Email, u.Phone, u.Handle, u.PasswordHash, u.Role, u.Status,
 		u.DisplayName, u.Bio, u.Location, u.CreatedAt, u.UpdatedAt)
 	if isUniqueViolation(err) {
 		return ErrConflict
@@ -72,20 +76,21 @@ func (p *PG) Register(ctx context.Context, registration Registration) error {
 
 func (p *PG) UserByLogin(ctx context.Context, login string) (User, error) {
 	return queryUser(ctx, p.pool, `
-        SELECT id,email,handle,password_hash,role,status,display_name,bio,location,created_at,updated_at
+        SELECT id,COALESCE(email,''),COALESCE(phone,''),COALESCE(handle,''),password_hash,role,status,display_name,bio,location,created_at,updated_at
         FROM users
-        WHERE deleted_at IS NULL AND (lower(email) = lower($1) OR lower(handle) = lower($1))`, login)
+        WHERE deleted_at IS NULL
+          AND (lower(email) = lower($1) OR phone = $1 OR lower(handle) = lower($1))`, login)
 }
 
 func (p *PG) UserByID(ctx context.Context, id uuid.UUID) (User, error) {
 	return queryUser(ctx, p.pool, `
-        SELECT id,email,handle,password_hash,role,status,display_name,bio,location,created_at,updated_at
+        SELECT id,COALESCE(email,''),COALESCE(phone,''),COALESCE(handle,''),password_hash,role,status,display_name,bio,location,created_at,updated_at
         FROM users WHERE id = $1 AND deleted_at IS NULL`, id)
 }
 
 func (p *PG) UserByHandle(ctx context.Context, handle string) (User, error) {
 	return queryUser(ctx, p.pool, `
-        SELECT id,email,handle,password_hash,role,status,display_name,bio,location,created_at,updated_at
+        SELECT id,COALESCE(email,''),COALESCE(phone,''),COALESCE(handle,''),password_hash,role,status,display_name,bio,location,created_at,updated_at
         FROM users WHERE lower(handle) = lower($1) AND deleted_at IS NULL`, handle)
 }
 
@@ -99,7 +104,7 @@ func (p *PG) SessionByHash(ctx context.Context, hash []byte, now time.Time) (Ses
 	err := p.pool.QueryRow(ctx, `
         SELECT s.id,s.user_id,s.token_hash,s.csrf_hash,s.user_agent,s.expires_at,
                s.last_seen_at,s.revoked_at,s.created_at,
-               u.id,u.email,u.handle,u.password_hash,u.role,u.status,u.display_name,
+               u.id,COALESCE(u.email,''),COALESCE(u.phone,''),COALESCE(u.handle,''),u.password_hash,u.role,u.status,u.display_name,
                u.bio,u.location,u.created_at,u.updated_at
         FROM sessions s
         JOIN users u ON u.id = s.user_id
@@ -107,7 +112,7 @@ func (p *PG) SessionByHash(ctx context.Context, hash []byte, now time.Time) (Ses
           AND u.deleted_at IS NULL`, hash, now).Scan(
 		&session.ID, &session.UserID, &session.TokenHash, &session.CSRFHash,
 		&session.UserAgent, &session.ExpiresAt, &session.LastSeenAt, &session.RevokedAt, &session.CreatedAt,
-		&user.ID, &user.Email, &user.Handle, &user.PasswordHash, &user.Role, &user.Status,
+		&user.ID, &user.Email, &user.Phone, &user.Handle, &user.PasswordHash, &user.Role, &user.Status,
 		&user.DisplayName, &user.Bio, &user.Location, &user.CreatedAt, &user.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -126,10 +131,16 @@ func (p *PG) RevokeAllSessions(ctx context.Context, userID uuid.UUID, now time.T
 	return err
 }
 
-func (p *PG) UpdateProfile(ctx context.Context, id uuid.UUID, displayName, bio, location string, now time.Time) (User, error) {
+func (p *PG) UpdateProfile(ctx context.Context, id uuid.UUID, input ProfileInput, now time.Time) (User, error) {
 	_, err := p.pool.Exec(ctx, `
-        UPDATE users SET display_name=$2,bio=$3,location=$4,updated_at=$5
-        WHERE id=$1 AND deleted_at IS NULL`, id, displayName, bio, location, now)
+        UPDATE users
+        SET email=NULLIF($2,''),phone=NULLIF($3,''),handle=NULLIF($4,''),
+            display_name=$5,bio=$6,location=$7,updated_at=$8
+        WHERE id=$1 AND deleted_at IS NULL`,
+		id, input.Email, input.Phone, input.Handle, input.DisplayName, input.Bio, input.Location, now)
+	if isUniqueViolation(err) {
+		return User{}, ErrConflict
+	}
 	if err != nil {
 		return User{}, err
 	}
@@ -258,9 +269,9 @@ func (p *PG) DisableInvite(ctx context.Context, id uuid.UUID, now time.Time) err
 func (p *PG) BootstrapAdmin(ctx context.Context, user User) error {
 	_, err := p.pool.Exec(ctx, `
         INSERT INTO users (
-            id,email,handle,password_hash,role,status,display_name,bio,location,created_at,updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		user.ID, user.Email, user.Handle, user.PasswordHash, user.Role, user.Status,
+            id,email,phone,handle,password_hash,role,status,display_name,bio,location,created_at,updated_at
+        ) VALUES ($1,NULLIF($2,''),NULLIF($3,''),NULLIF($4,''),$5,$6,$7,$8,$9,$10,$11,$12)`,
+		user.ID, user.Email, user.Phone, user.Handle, user.PasswordHash, user.Role, user.Status,
 		user.DisplayName, user.Bio, user.Location, user.CreatedAt, user.UpdatedAt)
 	if isUniqueViolation(err) {
 		existing, findErr := p.UserByLogin(ctx, user.Email)
@@ -283,7 +294,7 @@ type execQuerier interface {
 func queryUser(ctx context.Context, db rowQuerier, query string, arg any) (User, error) {
 	var user User
 	err := db.QueryRow(ctx, query, arg).Scan(
-		&user.ID, &user.Email, &user.Handle, &user.PasswordHash, &user.Role, &user.Status,
+		&user.ID, &user.Email, &user.Phone, &user.Handle, &user.PasswordHash, &user.Role, &user.Status,
 		&user.DisplayName, &user.Bio, &user.Location, &user.CreatedAt, &user.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {

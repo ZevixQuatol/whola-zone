@@ -2,12 +2,14 @@
 
 ## 目录
 
-- `api/`：Go + Gin Account API。
+- `api/`：Go + Gin API，当前包含 Account、Point、Domain 与 Content 模块。
 - `app/`：Next.js 桌面端。
+
+Point 的主要桌面端入口为 `/points`、`/points/[slug]`、`/settings/card` 和 `/admin/points`；Domain 的入口为 `/domains`；Content 使用 `/contents/new` 发布，并在 `/posts/[slug]` 查看和回复。后端契约以 `api/openapi.yaml` 为准。
 
 ## 基础服务
 
-项目使用 PostgreSQL 18 和 Redis。服务可以由外部 Docker Compose 管理；项目代码不依赖或修改共享 Compose 目录。
+启动 API 需要 PostgreSQL。配置模板保留 Redis 字段，当前 API 尚未连接 Redis。可使用外部 Docker Compose 提供 PostgreSQL；`D:\Docker` 是共享目录，项目只读取其中的配置。
 
 后端统一读取 YAML。首次使用时复制示例文件：
 
@@ -16,7 +18,7 @@ Copy-Item api/config.example.yml api/config.yml
 Copy-Item app/.env.local.example app/.env.local
 ```
 
-编辑 `api/config.yml`，填写 PostgreSQL、Redis、SMTP 和管理员账号。该文件已被 Git 忽略，不会提交真实密码；可提交的字段模板保留在 `api/config.example.yml`。
+编辑 `api/config.yml` 中的 `database.url`。需要邮件或管理员时，再填写 `smtp` 或 `admin`。同步检查 `app/.env.local` 的 `API_URL` 是否指向 `server.addr` 对应的 API 地址。实际配置留在本地，仓库使用示例模板。
 
 API 和管理员命令默认读取当前 `api` 目录下的 `config.yml`。需要使用其他文件时，只设置一个路径变量即可：
 
@@ -53,7 +55,7 @@ Set-Location api
 go run ./cmd/api
 ```
 
-存活检查：`http://localhost:8080/health/live`。
+示例配置的存活检查是 `http://localhost:8080/health/live`。使用 `/health/ready` 检查数据库连接。
 
 ### GoLand 直接启动
 
@@ -69,7 +71,7 @@ pnpm install
 pnpm dev
 ```
 
-打开 `http://localhost:3000`。
+打开 `pnpm dev` 输出的地址，默认是 `http://localhost:3000`。若端口变更，同步调整 `api/config.yml` 的 `server.app_url`，使登录和发布请求的来源校验与实际前端地址一致。
 
 ## 验证
 
@@ -89,14 +91,21 @@ pnpm build
 
 ### 桌面端浏览器验收
 
-API 与已初始化的平台管理员可用后，设置以下变量运行真实 Chrome 主流程：
+社区、发布页布局和登录星图的 Chrome 回归使用模拟 API，可独立运行：
+
+```powershell
+Set-Location app
+pnpm test:e2e e2e/community.spec.ts
+```
+
+账号与寰点的全链路测试会写入测试数据。准备独立测试数据库、API 和已初始化的测试管理员，然后运行：
 
 ```powershell
 Set-Location app
 $env:E2E_API_URL = 'http://127.0.0.1:18080'
 $env:E2E_ADMIN_LOGIN = 'admin@example.com'
 $env:E2E_ADMIN_PASSWORD = 'replace-with-a-strong-password'
-pnpm test:e2e
+pnpm test:e2e e2e/account.spec.ts
 ```
 
 测试会在 `http://127.0.0.1:3100` 自动启动独立 Next.js 开发服务，并使用 1440 × 900 桌面视口。测试账号和邀请码仅用于当前测试数据库。

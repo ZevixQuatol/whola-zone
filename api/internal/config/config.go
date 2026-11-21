@@ -22,6 +22,8 @@ type Config struct {
 	SecureCookie bool
 	SessionTTL   time.Duration
 	ResetTTL     time.Duration
+	PointDaily   int
+	PointImport  int
 	SMTPHost     string
 	SMTPPort     string
 	SMTPUser     string
@@ -56,6 +58,10 @@ type fileConfig struct {
 		SessionTTL string `yaml:"session_ttl"`
 		ResetTTL   string `yaml:"reset_ttl"`
 	} `yaml:"account"`
+	Point struct {
+		DailyCreateLimit int `yaml:"daily_create_limit"`
+		ImportMax        int `yaml:"import_max"`
+	} `yaml:"point"`
 	SMTP struct {
 		Host     string `yaml:"host"`
 		Port     string `yaml:"port"`
@@ -124,6 +130,8 @@ func Load(path string) (Config, error) {
 		SecureCookie: file.Cookie.Secure,
 		SessionTTL:   sessionTTL,
 		ResetTTL:     resetTTL,
+		PointDaily:   positiveInt(file.Point.DailyCreateLimit, 5),
+		PointImport:  positiveInt(file.Point.ImportMax, 100),
 		SMTPHost:     strings.TrimSpace(file.SMTP.Host),
 		SMTPPort:     fallback(file.SMTP.Port, "587"),
 		SMTPUser:     strings.TrimSpace(file.SMTP.User),
@@ -157,4 +165,11 @@ func duration(current string, defaultValue time.Duration) (time.Duration, error)
 		return 0, errors.New("必须大于 0")
 	}
 	return value, nil
+}
+
+func positiveInt(current, defaultValue int) int {
+	if current > 0 {
+		return current
+	}
+	return defaultValue
 }

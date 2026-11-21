@@ -20,7 +20,7 @@ func TestListMigrationsRequiresOrderedPairs(t *testing.T) {
 		}
 	}
 
-	if !reflect.DeepEqual(versions, []int64{1, 2}) {
-		t.Fatalf("versions = %v, want [1 2]", versions)
+	if !reflect.DeepEqual(versions, []int64{1, 2, 3, 4, 5, 6, 7}) {
+		t.Fatalf("versions = %v, want [1 2 3 4 5 6 7]", versions)
 	}
 }

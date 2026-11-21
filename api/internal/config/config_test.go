@@ -45,6 +45,9 @@ cookie:
 account:
   session_ttl: 48h
   reset_ttl: 15m
+point:
+  daily_create_limit: 3
+  import_max: 50
 smtp:
   host: smtp.example.com
   user: mailer
@@ -71,6 +74,9 @@ admin:
 	}
 	if cfg.SessionTTL != 48*time.Hour || cfg.ResetTTL != 15*time.Minute {
 		t.Fatalf("unexpected account duration: %+v", cfg)
+	}
+	if cfg.PointDaily != 3 || cfg.PointImport != 50 {
+		t.Fatalf("unexpected point limits: %+v", cfg)
 	}
 	if cfg.SMTPPort != "587" || cfg.SMTPFrom != "no-reply@huanyu.local" {
 		t.Fatalf("smtp defaults were not applied: %+v", cfg)

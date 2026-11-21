@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import { AccountShell } from "./account-shell";
@@ -14,6 +14,7 @@ vi.mock("@/lib/api/account", () => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mocks.replace }),
+  usePathname: () => "/settings/account",
 }));
 
 describe("AccountShell", () => {
@@ -41,6 +42,11 @@ describe("AccountShell", () => {
 
     expect(await screen.findByText("账号内容")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "账号安全" })).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("用户菜单"));
+    const menu = within(screen.getByRole("group", { name: "用户菜单项" }));
+    expect(menu.getByRole("link", { name: "个人中心" })).toHaveAttribute("href", "/settings/profile");
+    expect(menu.getByRole("link", { name: "消息" })).toHaveAttribute("href", "/notifications");
+    expect(menu.getByRole("button", { name: "退出登录" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "邀请管理" })).not.toBeInTheDocument();
   });
 

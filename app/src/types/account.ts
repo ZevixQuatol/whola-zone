@@ -6,8 +6,13 @@ export type PublicUser = {
   createdAt: string;
 };
 
+export type AccountUser = PublicUser & {
+  email: string;
+  phone: string;
+};
+
 export type Me = {
-  user: PublicUser;
+  user: AccountUser;
   role: "member" | "platform_admin";
 };
 

@@ -9,6 +9,9 @@ import (
 
 	"github.com/ZevixQuatol/whole-zone/api/internal/account"
 	"github.com/ZevixQuatol/whole-zone/api/internal/config"
+	"github.com/ZevixQuatol/whole-zone/api/internal/content"
+	"github.com/ZevixQuatol/whole-zone/api/internal/domain"
+	"github.com/ZevixQuatol/whole-zone/api/internal/point"
 	"github.com/ZevixQuatol/whole-zone/api/internal/store"
 	"github.com/ZevixQuatol/whole-zone/api/migrations"
 	"github.com/gin-gonic/gin"
@@ -29,7 +32,6 @@ func main() {
 	if err := store.Up(ctx, pool, migrations.FS); err != nil {
 		log.Fatalf("migrate database: %v", err)
 	}
-
 	router := gin.New()
 	router.Use(gin.Logger(), gin.Recovery())
 	router.GET("/health/live", func(c *gin.Context) {
@@ -50,7 +52,12 @@ func main() {
 		), cfg.ResetTTL)
 	}
 	handler := account.NewHandler(service, cfg.AppURL, cfg.CookieName, cfg.SecureCookie)
-	handler.RegisterRoutes(router.Group("/api/v1"))
+	v1 := router.Group("/api/v1")
+	handler.RegisterRoutes(v1)
+	pointService := point.NewService(point.NewPG(pool), cfg.PointDaily, cfg.PointImport, time.Now)
+	point.NewHandler(pointService).RegisterRoutes(v1, handler)
+	domain.NewHandler(domain.NewService(domain.NewPG(pool), time.Now)).RegisterRoutes(v1, handler)
+	content.NewHandler(content.NewService(content.NewPG(pool), time.Now)).RegisterRoutes(v1, handler)
 
 	if err := router.Run(cfg.Addr); err != nil {
 		log.Fatalf("run api: %v", err)
